@@ -1479,6 +1479,20 @@ const fmtDate = d => { if(!d)return'-'; const dt=new Date(d); return `${dt.getFu
 // ========== LIST VIEW ==========
 // ソート状態（デフォルト：公演日近い順）
 var _listSort = 'date_asc';
+var _listYear = String(new Date().getFullYear());
+var _reportYear = String(new Date().getFullYear());
+function projYear(p){ return (p && p.date && String(p.date).length>=4) ? String(p.date).slice(0,4) : ''; }
+function inYear(p, y){ return y==='all' || !projYear(p) || projYear(p)===y; }
+function yearOptionsHtml(sel){
+  var cy = new Date().getFullYear();
+  var set = {};
+  set[cy]=1; set[cy+1]=1;
+  state.projects.forEach(function(p){ var y=projYear(p); if(y) set[y]=1; });
+  var ys = Object.keys(set).sort().reverse();
+  var h = '<option value="all"'+(sel==='all'?' selected':'')+'>全期間</option>';
+  ys.forEach(function(y){ h += '<option value="'+y+'"'+(sel===y?' selected':'')+'>'+y+'年</option>'; });
+  return h;
+}
 const DONE_STATUS = ['完了', '中止'];
 
 function sortProjects(projects, sortKey) {
@@ -1502,19 +1516,21 @@ function renderList() {
   document.getElementById('topbar-title').textContent = '案件管理';
   document.getElementById('topbar-actions').innerHTML = `<button class="btn btn-primary" onclick="openNewProject()">+ 案件を作成</button>`;
 
-  const active = state.projects.filter(p => p.status !== '完了' && p.status !== '中止').length;
-  const confirmed = state.projects.filter(p => p.status === '決定済' || p.status === '実施完了' || p.status === '完了').length;
-  const totalFee = canSeeRevenue() ? state.projects.filter(p=>p.status!=='中止').reduce((s,p)=>s+p.finance.contractAmount,0) : null;
-  const pending = state.projects.filter(p=>p.status==='新規'||p.status==='仮押えスケジュール').length;
+  const yProjects = state.projects.filter(p => inYear(p, _listYear));
+  const yLabel = _listYear==='all' ? '全期間' : _listYear+'年';
+  const active = yProjects.filter(p => p.status !== '完了' && p.status !== '中止').length;
+  const confirmed = yProjects.filter(p => p.status === '決定済' || p.status === '実施完了' || p.status === '完了').length;
+  const totalFee = canSeeRevenue() ? yProjects.filter(p=>p.status!=='中止').reduce((s,p)=>s+p.finance.contractAmount,0) : null;
+  const pending = yProjects.filter(p=>p.status==='新規'||p.status==='仮押えスケジュール').length;
 
   let statsHtml = `<div class="stats-grid">
-    <div class="stat-card"><div class="label">総案件数</div><div class="value">${state.projects.length} 件</div></div>
+    <div class="stat-card"><div class="label">総案件数（${yLabel}）</div><div class="value">${yProjects.length} 件</div></div>
     <div class="stat-card"><div class="label">進行中</div><div class="value">${active} 件</div></div>
     <div class="stat-card"><div class="label">決定済・完了</div><div class="value">${confirmed} 件</div></div>
-    ${canSeeRevenue() ? `<div class="stat-card"><div class="label">確定売上合計</div><div class="value">${yen(totalFee)}</div></div>` : `<div class="stat-card"><div class="label">検討中</div><div class="value">${pending} 件</div></div>`}
+    ${canSeeRevenue() ? `<div class="stat-card"><div class="label">確定売上合計（${yLabel}）</div><div class="value">${yen(totalFee)}</div></div>` : `<div class="stat-card"><div class="label">検討中</div><div class="value">${pending} 件</div></div>`}
   </div>`;
 
-  const sorted = sortProjects(state.projects, _listSort);
+  const sorted = sortProjects(yProjects, _listSort);
   const rows = sorted.map(p => {
     const customer = state.customers.find(c=>c.id===p.customerId) || p.tempCustomer || null;
     const isDone = DONE_STATUS.includes(p.status);
@@ -1550,6 +1566,7 @@ function renderList() {
   document.getElementById('content').innerHTML = `
     ${statsHtml}
     <div class="filter-bar">
+      <select onchange="_listYear=this.value; renderList()" style="font-weight:600">${yearOptionsHtml(_listYear)}</select>
       <input placeholder="案件名・顧客で検索..." oninput="filterProjects(this.value)">
       <select onchange="filterByStatus(this.value)">
         <option value="">全ステータス</option>
@@ -1569,7 +1586,7 @@ function renderList() {
     </div>
     <div class="table-wrap">
       <div class="table-header">
-        <span>合計：${state.projects.length} 件</span>
+        <span>${yLabel} 合計：${yProjects.length} 件</span>
         <div style="display:flex;gap:8px">
           <button class="btn btn-outline btn-sm">インポート</button>
           <button class="btn btn-outline btn-sm" onclick="exportCSV()">エクスポート</button>
@@ -3513,7 +3530,9 @@ function renderReport() {
   document.getElementById('topbar-title').textContent = '集計・レポート';
   document.getElementById('topbar-actions').innerHTML = canSeeRevenue() ? `<button class="btn btn-outline" onclick="exportCSV()">CSVエクスポート</button>` : '';
 
-  const active=state.projects.filter(p=>p.status!=='中止');
+  const active=state.projects.filter(p=>p.status!=='中止' && inYear(p,_reportYear));
+  const rYearLabel=_reportYear==='all'?'全期間':_reportYear+'年';
+  const yearSel='<div style="margin-bottom:14px;display:flex;align-items:center;gap:8px"><span style="font-size:13px;color:#666">集計年：</span><select onchange="_reportYear=this.value; renderReport()" style="font-weight:600">'+yearOptionsHtml(_reportYear)+'</select><span style="font-size:13px;color:#888">'+active.length+'件</span></div>';
   const totalCost=active.reduce((s,p)=>s+calcTotalCost(p.finance),0);
 
   const catMap={};
@@ -3544,8 +3563,9 @@ function renderReport() {
       </tr>`;
     }).join('');
 
-    document.getElementById('content').innerHTML=`
+    document.getElementById('content').innerHTML=yearSel+`
       <div class="stats-grid">
+        <div class="stat-card"><div class="label">総案件数（${rYearLabel}）</div><div class="value">${active.length} 件</div></div>
         <div class="stat-card"><div class="label">総売上</div><div class="value">${yen(totalRevenue)}</div></div>
         <div class="stat-card"><div class="label">総原価</div><div class="value">${yen(totalCost)}</div></div>
         <div class="stat-card"><div class="label">粗利合計</div><div class="value" style="color:${totalGP>=0?'#16a34a':'#dc2626'}">${yen(totalGP)}</div></div>
@@ -3579,7 +3599,7 @@ function renderReport() {
         <td style="text-align:right;font-weight:600">${yen(cost)}</td>
       </tr>`;
     }).join('');
-    document.getElementById('content').innerHTML=`
+    document.getElementById('content').innerHTML=yearSel+`
       <div class="stats-grid" style="grid-template-columns:repeat(2,1fr)">
         <div class="stat-card"><div class="label">総案件数（中止除く）</div><div class="value">${active.length} 件</div></div>
         <div class="stat-card"><div class="label">原価合計</div><div class="value">${yen(totalCost)}</div></div>
