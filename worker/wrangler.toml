@@ -1,0 +1,9 @@
+name = "en-push"
+main = "index.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://entaikoichiza.github.io"
+APP_PATH = "/en-kanri-/"
+DB_URL = "https://ここにFirebaseのdatabaseURL.firebaseio.com"
+# 秘密鍵は FCM_SA として wrangler secret put FCM_SA で登録（ファイルには書かない）

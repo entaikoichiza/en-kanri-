@@ -657,6 +657,7 @@ function loadFromFirebase() {
       if(db) db.ref('settings/passwords').set(state.passwords);
     }
     if(d.settings?.categories && d.settings.categories.length) state.categories = d.settings.categories;
+    if(d.settings?.pushUrl) { state.settings.pushUrl=d.settings.pushUrl; localStorage.setItem('en_push_url',d.settings.pushUrl); }
     if(d.settings?.vapidKey) { state.settings.vapidKey=d.settings.vapidKey; localStorage.setItem('en_vapid',d.settings.vapidKey); }
     if(d.settings?.webhookUrl)   { state.settings.webhookUrl=d.settings.webhookUrl; localStorage.setItem('en_webhook_url',d.settings.webhookUrl); }
     if(ov) ov.style.display='none';
@@ -744,8 +745,9 @@ function sendNotification(title, body) {
   if('Notification' in window && Notification.permission==='granted') {
     try { new Notification('EN | '+title, {body: body||''}); } catch(e) {}
   }
-  // プッシュ通知（Cloud Functions が notifQueue を監視して全端末へ送信）
-  try { if(db) db.ref('notifQueue').push({title:title, body:body||'', ts:Date.now()}); } catch(e) {}
+  // プッシュ通知（Cloudflare Worker に送信を依頼）
+  var pushUrl = state.settings?.pushUrl || localStorage.getItem('en_push_url');
+  if(pushUrl) { fetch(pushUrl, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({title:title, body:body||''})}).catch(function(){}); }
   // Webhook (LINE / Make.com)
   const url = state.settings?.webhookUrl;
   if(url) {
@@ -765,6 +767,8 @@ function enablePush() {
   var cfg = JSON.parse(localStorage.getItem('en_firebase_config')||'{}');
   if(!state.settings) state.settings = {};
   state.settings.vapidKey = vapid; localStorage.setItem('en_vapid', vapid);
+  var pu = ((document.getElementById('pushurl-input')||{}).value||'').trim();
+  if(pu){ state.settings.pushUrl = pu; localStorage.setItem('en_push_url', pu); db.ref('settings/pushUrl').set(pu); }
   db.ref('settings/vapidKey').set(vapid);
   Notification.requestPermission().then(function(perm){
     if(perm!=='granted'){ alert('通知が許可されませんでした。端末の設定で通知を許可してください。'); return; }
@@ -4281,7 +4285,9 @@ function renderSettings() {
       <div class="section-header"><div class="section-title">📱 スマホへのプッシュ通知</div></div>
       <div class="section-body">
         <p style="font-size:13px;color:#666;margin-bottom:12px">案件の追加・更新時に、通知を有効にした全員のスマホへ通知します。各自のスマホで下のボタンを押してください。</p>
-        <label class="form-label">VAPIDキー（Firebase：プロジェクト設定 → Cloud Messaging → ウェブプッシュ証明書）</label>
+        <label class="form-label">通知サーバーURL（Cloudflare Workerのアドレス）</label>
+        <input id="pushurl-input" class="form-input" placeholder="https://en-push.xxxx.workers.dev" value="${state.settings?.pushUrl||localStorage.getItem('en_push_url')||''}">
+        <label class="form-label" style="margin-top:10px">VAPIDキー（Firebase：プロジェクト設定 → Cloud Messaging → ウェブプッシュ証明書）</label>
         <input id="vapid-input" class="form-input" placeholder="B..." value="${state.settings?.vapidKey||localStorage.getItem('en_vapid')||''}">
         <div style="margin-top:10px"><button class="btn btn-primary" onclick="enablePush()">この端末で通知を有効にする</button></div>
       </div>
